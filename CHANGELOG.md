@@ -1,5 +1,13 @@
 # 变更记录
 
+## 1.3.3 — 去掉 PM2.5 传感器对弃用常量的依赖
+
+- `sensor.py` 不再使用 `CONCENTRATION_MICROGRAMS_PER_CUBIC_METER`
+  （HA 2027.8 将移除），改用 `UnitOfDensity.MICROGRAMS_PER_CUBIC_METER`
+- 无行为变化，实体 ID 不变
+
+---
+
 ## 1.3.2 — 窗帘通道不再谎报状态；补建网关设备
 
 ### 修复
