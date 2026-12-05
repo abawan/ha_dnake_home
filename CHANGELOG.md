@@ -1,5 +1,31 @@
 # 变更记录
 
+## 1.3.2 — 窗帘通道不再谎报状态；补建网关设备
+
+### 修复
+
+- **`ty=514` 窗帘通道不再谎报「已关闭」（`cover.py`）**
+  - 这类通道是干接点继电器，网关从未驱动真实电机，`level` 恒为 0
+  - 原实现 `is_closed = (level == 0)` 会和米家/其他电机实体长期冲突
+    （实测：米家显示「已打开 100%」，狄耐克显示「已关闭」）
+  - 改为 `assumed_state = True`、`is_closed = None`、`current_cover_position = None`
+    → HA 显示「未知」，控制按钮（开/停/关）仍可用作触发通道
+  - 附带：追行程的 500ms 轮询增加 45s 上限，避免无回传通道无限轮询
+
+- **补建网关设备（`__init__.py`）**
+  - 所有实体都用 `via_device=(DOMAIN, "gateway")` 挂在网关下，但此前从未创建该设备
+  - HA 会报 `referencing a non existing via_device ... will stop working`，
+    并在 `cleanup.py` 里靠 `_RESERVED` 兜底才没被删
+  - 现在 setup 时用 `device_registry.async_get_or_create` 建出「狄耐克网关」，
+    `configuration_url` 指向当前网关地址
+
+### 说明
+
+- 实体 `unique_id` 与 `entity_id` 全部不变，无需迁移
+- 状态从「已关闭」变为「未知」属预期变化；依赖该状态的自动化应改用真实电机实体
+
+---
+
 ## 1.3.1 — 修掉「设备正常下线 / 网关断电」引发重载的风险
 
 1.3.0 的健康自检有一处设计缺陷：读不到设备表时**直接触发重载**。

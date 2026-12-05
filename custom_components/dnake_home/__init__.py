@@ -5,10 +5,11 @@ from datetime import timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 
 from .core.assistant import assistant
-from .core.constant import DOMAIN
+from .core.constant import DOMAIN, MANUFACTURER
 from .cover import load_covers, update_covers_state
 from .light import load_lights, update_lights_state
 from .climate import load_climates, update_climates_state
@@ -70,6 +71,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         iot_device_name = iot_info.get("iot_device_name")
         gw_iot_name = iot_info.get("gw_iot_name")
         assistant.bind_iot_info(iot_device_name, gw_iot_name)
+
+        # 网关自身也要注册成设备：所有实体都以 via_device=(DOMAIN,"gateway") 挂在它下面，
+        # 若父设备不存在，HA 会报 "referencing a non existing via_device" 并计划在后续版本拒绝
+        dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, "gateway")},
+            name="狄耐克网关",
+            manufacturer=MANUFACTURER,
+            model="Smart Home Gateway",
+            configuration_url=f"http://{gateway_ip}",
+        )
+
         device_list = await hass.async_add_executor_job(assistant.query_device_list)
         if device_list:
             # 设备编号被网关改过时，先把已有实体迁移到新地址（保住 entity_id/区域/历史）

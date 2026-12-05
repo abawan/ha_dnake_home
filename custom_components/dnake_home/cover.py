@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from datetime import timedelta
 
 from homeassistant.components.cover import CoverEntity, CoverEntityFeature
@@ -77,8 +78,15 @@ class DnakeCover(CoverEntity):
         return self._name
 
     @property
+    def assumed_state(self):
+        """网关对 ty=514 通道没有行程回传，只能假定状态，不能谎报开合。"""
+        return True
+
+    @property
     def is_closed(self):
-        return self._current_level == 0
+        # 该通道的 level 恒为 0（网关从未驱动真实电机），据此判断"已关闭"会与
+        # 米家/其他电机实体互相矛盾，因此返回 None（未知）。
+        return None
 
     @property
     def is_opening(self):
@@ -90,8 +98,8 @@ class DnakeCover(CoverEntity):
 
     @property
     def current_cover_position(self):
-        # 0 - 254 for dnake cover
-        return int((self._current_level / 254) * 100)
+        # 无位置回传，返回 None 让 HA 显示"未知"而不是 0%
+        return None
 
     @property
     def supported_features(self):
@@ -135,6 +143,7 @@ class DnakeCover(CoverEntity):
 
     def _start_schedule_update(self):
         self._stop_schedule_update()
+        self._schedule_started = time.time()
         self._level_refresher_cancel = async_track_time_interval(
             self.hass,
             self._do_schedule_update,
@@ -143,12 +152,15 @@ class DnakeCover(CoverEntity):
 
     async def _do_schedule_update(self, now=None):
         await self._async_refresh_level(update_target_level=False)
-        if self._current_level == self._target_level:
+        # 无行程回传的通道（level 恒 0）会永远追不上 target，最多轮询 45s 后收手
+        if (self._current_level == self._target_level
+                or time.time() - self._schedule_started > 45):
             self._stop_schedule_update()
 
     def _stop_schedule_update(self):
         if self._level_refresher_cancel:
             self._level_refresher_cancel()
+            self._level_refresher_cancel = None
 
     async def _async_refresh_level(self, update_target_level=True):
         state = await self.hass.async_add_executor_job(
